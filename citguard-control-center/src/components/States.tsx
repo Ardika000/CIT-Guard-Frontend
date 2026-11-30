@@ -1,0 +1,5 @@
+import { AlertCircle, Inbox } from 'lucide-react'
+
+export function LoadingBlock({ rows = 4 }: { rows?: number }) { return <div className="p-4 space-y-3" aria-label="Memuat data">{Array.from({ length: rows }).map((_, i) => <div key={i} className="skeleton h-9 w-full" />)}</div> }
+export function EmptyState({ title = 'Belum ada data', message = 'Data akan muncul ketika tersedia.' }: { title?: string; message?: string }) { return <div className="flex min-h-40 flex-col items-center justify-center p-6 text-center"><Inbox size={28} className="mb-3 text-slate-300"/><strong className="text-sm text-slate-600">{title}</strong><span className="mt-1 text-xs text-slate-400">{message}</span></div> }
+export function ErrorState({ message = 'Data gagal dimuat.', retry }: { message?: string; retry?: () => void }) { return <div className="flex min-h-40 flex-col items-center justify-center p-6 text-center"><AlertCircle size={28} className="mb-3 text-red-400"/><strong className="text-sm text-slate-600">{message}</strong>{retry && <button className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700" onClick={retry}>Coba lagi</button>}</div> }

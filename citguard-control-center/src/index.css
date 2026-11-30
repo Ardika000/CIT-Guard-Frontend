@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root { font-family: Inter, "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; color: #12213c; background: #f3f6fb; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: #f3f6fb; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+.card { background: white; border: 1px solid #e7edf6; border-radius: 15px; box-shadow: 0 4px 16px rgba(30, 61, 105, .055); }
+.card-head { display: flex; min-height: 49px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; border-bottom: 1px solid #edf1f7; }
+.card-title { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 750; color: #12213c; }
+.card-title svg { color: #174b91; }
+.link-btn { border: 0; background: transparent; color: #1766be; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.soft-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #dfe7f2; border-radius: 10px; background: white; color: #46566e; padding: 0 11px; box-shadow: 0 1px 3px rgba(16, 36, 66, .04); }
+.soft-button:hover { border-color: #b9c9df; background: #f8fafc; }
+.status-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.08); }
+.status-dot.offline { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.08); }
+.status-dot.warning { background: #f59e0b; }
+.badge { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 999px; padding: 4px 9px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.badge.green { color: #128342; background: #dff7e8; }.badge.red { color: #d32e3d; background: #ffe4e7; }.badge.amber { color: #ae6c02; background: #fff2cf; }.badge.blue { color: #1766be; background: #e5f1ff; }.badge.gray { color: #5f6f85; background: #eef2f6; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.data-table th { text-align: left; padding: 9px 10px; color: #53637a; font-weight: 650; background: #f1f5fa; white-space: nowrap; }
+.data-table td { padding: 10px; color: #26374e; border-bottom: 1px solid #edf1f6; vertical-align: middle; }
+.data-table tbody tr:hover { background: #f8fafd; }
+.data-table tbody tr:last-child td { border-bottom: 0; }
+.table-wrap { width: 100%; overflow-x: auto; }
+.skeleton { position: relative; overflow: hidden; background: #edf2f7; border-radius: 9px; }
+.skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); animation: shimmer 1.35s infinite; }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.leaflet-container { width: 100%; height: 100%; font-family: inherit; background: #dbe8ea; }
+.leaflet-marker-icon { transition: transform .8s linear; }
+.vehicle-pin { position: relative; width: 35px; height: 35px; border-radius: 50% 50% 50% 8px; transform: rotate(-45deg); display: grid; place-items: center; color: white; border: 3px solid white; box-shadow: 0 3px 8px rgba(15,35,64,.25); }
+.vehicle-pin > span { transform: rotate(45deg); font-size: 16px; }
+.vehicle-label { position: absolute; left: 29px; top: -17px; min-width: 104px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.96); color: #17263c; font: 700 10px/1.35 Inter, sans-serif; box-shadow: 0 3px 10px rgba(24,45,76,.18); border: 1px solid #e4eaf2; }
+.vehicle-label small { display: block; color: #607087; font-weight: 500; }
+.alert-pin { width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; background: #e83a4d; color: white; border: 3px solid white; box-shadow: 0 0 0 0 rgba(232,58,77,.45); animation: pulse 1.8s infinite; font: 800 13px Inter; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 13px rgba(232,58,77,0); } 100% { box-shadow: 0 0 0 0 rgba(232,58,77,0); } }
+.map-geofence { stroke-dasharray: 8 7; }
+.sidebar-scroll::-webkit-scrollbar { width: 0; }
+@media (max-width: 1279px) { .dashboard-middle, .dashboard-insights { grid-template-columns: minmax(0, 1fr) 330px !important; } }
+@media (max-width: 1023px) { .dashboard-middle, .dashboard-insights, .dashboard-bottom { grid-template-columns: 1fr !important; } }
+@media (max-width: 767px) { .hide-mobile { display: none !important; } .map-shell { height: 420px !important; } .page-pad { padding: 14px !important; } }
+
+/* CIT Guard dashboard asset alignment */
+.vehicle-label { z-index: 2; left: 32px; top: -13px; min-width: 88px; padding: 5px 7px; font-size: 10px; }
+.map-shell:fullscreen { height: 100vh !important; }
+.map-shell:fullscreen .leaflet-container { height: 100%; }
+@media (min-width: 1280px) { .dashboard-middle, .dashboard-insights { align-items: stretch; } }

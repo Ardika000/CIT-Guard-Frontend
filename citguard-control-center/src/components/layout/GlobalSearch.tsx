@@ -1,0 +1,11 @@
+import { Search, Truck, Route, Cpu, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useDevices, useTrips } from '../../hooks/useQueries'
+export function GlobalSearch({ open, close }: { open: boolean; close: () => void }) {
+  const [term,setTerm]=useState(''); const devices=useDevices(); const trips=useTrips(); const navigate=useNavigate()
+  useEffect(()=>{ const onKey=(e:KeyboardEvent)=>{ if(e.key==='Escape') close() }; window.addEventListener('keydown',onKey); return()=>window.removeEventListener('keydown',onKey)},[close])
+  const results=useMemo(()=>{const q=term.toLowerCase().trim(); if(!q)return[]; return [...(devices.data||[]).flatMap(d=>[{label:d.name,sub:d.vehicle_plate||d.device_id,to:'/monitoring',icon:Truck},{label:d.device_id,sub:'Perangkat',to:'/devices',icon:Cpu}]),...(trips.data||[]).map(t=>({label:t.trip_id,sub:`Trip ${t.status} · ${t.device_id}`,to:'/trips',icon:Route}))].filter(x=>(x.label+' '+x.sub).toLowerCase().includes(q)).slice(0,8)},[term,devices.data,trips.data])
+  if(!open)return null
+  return <div className="fixed inset-0 z-[100] flex justify-center bg-slate-950/40 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={close}><div className="h-fit w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl" onMouseDown={e=>e.stopPropagation()}><div className="flex items-center gap-3 border-b p-4"><Search size={20} className="text-blue-600"/><input autoFocus value={term} onChange={e=>setTerm(e.target.value)} className="flex-1 outline-none" placeholder="Cari kendaraan, trip, atau perangkat…"/><button onClick={close}><X size={18}/></button></div><div className="max-h-80 overflow-y-auto p-2">{term && results.length===0 && <p className="p-8 text-center text-sm text-slate-400">Tidak ada hasil ditemukan.</p>}{results.map((r,i)=><button key={i} onClick={()=>{navigate(r.to);close()}} className="flex w-full items-center gap-3 rounded-xl p-3 text-left hover:bg-slate-50"><span className="grid size-9 place-items-center rounded-lg bg-blue-50 text-blue-600"><r.icon size={17}/></span><span><b className="block text-sm text-slate-700">{r.label}</b><small className="text-slate-400">{r.sub}</small></span></button>)}</div></div></div>
+}

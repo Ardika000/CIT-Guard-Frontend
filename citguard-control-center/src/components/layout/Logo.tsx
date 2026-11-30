@@ -1,0 +1,1 @@
+export function Logo({ compact = false }: { compact?: boolean }) { return <div className="flex items-center gap-2.5"><img src="/assets/mobil/logo_cit_guard_van.png" alt="" className="size-10 object-contain" />{!compact && <span className="text-[17px] font-extrabold tracking-tight text-white">CIT Guard</span>}</div> }
