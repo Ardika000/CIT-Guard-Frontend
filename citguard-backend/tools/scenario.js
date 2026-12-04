@@ -1,6 +1,7 @@
 // Simulator ESP32 untuk skenario demo.
 // Jalankan: node tools/scenario.js <nama>
 //   normal | deviasi | pintu-sah | pintu-ilegal | offline | panik | kantong-kurang
+require('dotenv').config();
 const mqtt = require('mqtt');
 const config = require('../src/config');
 
@@ -18,7 +19,12 @@ let seq = nowTs();                // selalu naik, jadi tidak bentrok dengan run 
 let pos = DEPOT;
 const doors = [0, 0, 0];
 
-const client = mqtt.connect(config.mqttUrl, { clientId: `citguard-sim-${process.pid}` });
+const client = mqtt.connect(config.mqttUrl, {
+  clientId: `citguard-sim-${process.pid}`,
+  username: config.mqttUsername,
+  password: config.mqttPassword,
+  rejectUnauthorized: true,
+});
 
 async function publish(type, payload) {
   const body = typeof payload === 'string' ? payload : JSON.stringify(payload);

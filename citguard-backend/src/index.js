@@ -30,7 +30,12 @@ async function main() {
   engine.startWatchdog();
 
   // MQTT
-  const client = mqtt.connect(config.mqttUrl, { clientId: 'citguard-backend' });
+  const client = mqtt.connect(config.mqttUrl, {
+    clientId: 'citguard-backend',
+    username: config.mqttUsername,
+    password: config.mqttPassword,
+    rejectUnauthorized: true,
+  });
 
   client.on('connect', () => {
     console.log(`[MQTT] Terhubung ke ${config.mqttUrl}`);

@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, BellRing, CheckCircle2, Cpu, Download, FileBarChart, History, MapPinned, Route, Settings as SettingsIcon, ShieldCheck, Users } from 'lucide-react'
+import { Activity, BellRing, CheckCircle2, Cpu, Download, FileBarChart, History, MapPinned, Route, Settings as SettingsIcon, ShieldCheck, Users, Crosshair, MapPin, Navigation } from 'lucide-react'
 import { alertService, auditService, tripService } from '../api/services'
 import { useAlerts, useAudit, useDevices, useEvents, useLatestTelemetry, useTrips } from '../hooks/useQueries'
 import { mockOfficers, mockSettings } from '../mocks'
@@ -8,6 +8,8 @@ import type { AlertStatus, EventType, Severity, TripStatus } from '../types'
 import { formatDateTime, relativeTime, roleLabel, titleize } from '../utils/format'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/States'
 import { FilterBar, PageHeader, Pagination, SelectFilter } from '../components/PageParts'
+import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet'
+import L from 'leaflet'
 
 const PER_PAGE=8
 function usePage<T>(items:T[]){const [page,setPage]=useState(1);const pages=Math.max(1,Math.ceil(items.length/PER_PAGE));const safe=Math.min(page,pages);return {page:safe,setPage,pages,total:items.length,items:items.slice((safe-1)*PER_PAGE,safe*PER_PAGE)}}
@@ -16,7 +18,6 @@ function DataCard({loading,error,empty,children,retry}:{loading:boolean;error:bo
 
 export function MonitoringPage(){const d=useDevices();const latest=useLatestTelemetry((d.data||[]).map(x=>x.device_id));const [q,setQ]=useState('');const rows=(d.data||[]).filter(x=>(x.device_id+x.name+(x.vehicle_plate||'')).toLowerCase().includes(q.toLowerCase()));const p=usePage(rows);return <><PageHeader title="Pemantauan Aktif" description="Posisi dan kondisi terakhir seluruh kendaraan CIT."/><DataCard loading={d.isLoading} error={d.isError} empty={!rows.length} retry={()=>d.refetch()}><FilterBar search={q} setSearch={setQ} placeholder="Cari kendaraan atau perangkat..."/><div className="table-wrap"><table className="data-table"><thead><tr><th>Kendaraan</th><th>Perangkat</th><th>Plat</th><th>Status</th><th>Kecepatan</th><th>Koordinat</th><th>Pintu</th><th>Pembaruan</th></tr></thead><tbody>{p.items.map(row=>{const t=latest[(d.data||[]).findIndex(x=>x.device_id===row.device_id)]?.data;return <tr key={row.device_id}><td className="font-semibold">{row.name}</td><td>{row.device_id}</td><td>{row.vehicle_plate||'—'}</td><td><Status value={row.status}/></td><td>{Math.round(t?.speed_kmh||0)} km/h</td><td>{t?`${t.lat.toFixed(5)}, ${t.lon.toFixed(5)}`:'—'}</td><td>{t?.doors?.some(Boolean)?<span className="text-red-600">Terbuka</span>:'Tertutup'}</td><td>{relativeTime(row.last_seen)}</td></tr>})}</tbody></table></div><Pagination {...p}/></DataCard></>}
 
-export function TripsPage(){const [status,setStatus]=useState('');const [q,setQ]=useState('');const data=useTrips(status as TripStatus||undefined);const rows=(data.data||[]).filter(x=>(x.trip_id+x.device_id).toLowerCase().includes(q.toLowerCase()));const p=usePage(rows);return <><PageHeader title="Perjalanan" description="Kelola rencana dan status perjalanan armada."/><DataCard loading={data.isLoading} error={data.isError} empty={!rows.length} retry={()=>data.refetch()}><FilterBar search={q} setSearch={setQ} placeholder="Cari Trip ID atau kendaraan..."><SelectFilter value={status} onChange={setStatus}><option value="">Semua Status</option><option value="planned">Direncanakan</option><option value="active">Aktif</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></SelectFilter></FilterBar><div className="table-wrap"><table className="data-table"><thead><tr><th>Trip ID</th><th>Perangkat</th><th>Status</th><th>Rencana Mulai</th><th>Mulai</th><th>Selesai</th><th>Toleransi Rute</th></tr></thead><tbody>{p.items.map(t=><tr key={t.trip_id}><td className="font-semibold text-blue-700">{t.trip_id}</td><td>{t.device_id}</td><td><Status value={t.status}/></td><td>{formatDateTime(t.planned_start)}</td><td>{formatDateTime(t.started_at)}</td><td>{formatDateTime(t.ended_at)}</td><td>{t.route_tolerance_m} m</td></tr>)}</tbody></table></div><Pagination {...p}/></DataCard></>}
 
 export function DevicesPage(){const data=useDevices();const [q,setQ]=useState('');const [status,setStatus]=useState('');const rows=(data.data||[]).filter(x=>(!status||x.status===status)&&(x.device_id+x.name+(x.vehicle_plate||'')).toLowerCase().includes(q.toLowerCase()));const p=usePage(rows);return <><PageHeader title="Perangkat" description="Inventaris ESP dan status koneksi terakhir."/><DataCard loading={data.isLoading} error={data.isError} empty={!rows.length} retry={()=>data.refetch()}><FilterBar search={q} setSearch={setQ}><SelectFilter value={status} onChange={setStatus}><option value="">Semua Status</option><option value="online">Online</option><option value="offline">Offline</option></SelectFilter></FilterBar><div className="table-wrap"><table className="data-table"><thead><tr><th>Device ID</th><th>Nama</th><th>Plat Kendaraan</th><th>Status</th><th>Last Seen</th></tr></thead><tbody>{p.items.map(d=><tr key={d.device_id}><td className="font-semibold">{d.device_id}</td><td>{d.name}</td><td>{d.vehicle_plate||'—'}</td><td><span className="flex items-center gap-2"><i className={`status-dot ${d.status==='offline'?'offline':''}`}/>{titleize(d.status)}</span></td><td>{formatDateTime(d.last_seen)}</td></tr>)}</tbody></table></div><Pagination {...p}/></DataCard></>}
 
@@ -36,3 +37,475 @@ function Toggle({label,value,onChange}:{label:string;value:boolean;onChange:(v:b
 export function NotFound(){return <div className="card grid min-h-[60vh] place-items-center text-center"><div><MapPinned size={42} className="mx-auto text-slate-300"/><h2 className="mt-3 text-xl font-bold">Halaman tidak ditemukan</h2><p className="mt-1 text-sm text-slate-400">Periksa kembali alamat halaman.</p></div></div>}
 
 export const pageIcons={monitoring:MapPinned,trips:Route,devices:Cpu,alerts:BellRing,events:Activity,officers:Users,reports:FileBarChart,audit:History,settings:SettingsIcon,ok:CheckCircle2}
+
+type PlacePoint = { name: string; lat: number; lon: number }
+
+const pinOriginIcon = L.divIcon({
+  className: '',
+  iconSize: [24, 24],
+  iconAnchor: [12, 12],
+  html: '<div style="width:18px;height:18px;border-radius:9999px;background:#16a34a;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)"></div>',
+})
+
+const pinDestIcon = L.divIcon({
+  className: '',
+  iconSize: [24, 24],
+  iconAnchor: [12, 12],
+  html: '<div style="width:18px;height:18px;border-radius:9999px;background:#e11d48;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)"></div>',
+})
+
+function MapInteraction({
+  pickMode,
+  focusCoord,
+  onPick,
+}: {
+  pickMode: 'origin' | 'destination'
+  focusCoord: [number, number] | null
+  onPick: (lat: number, lon: number) => void
+}) {
+  const map = useMap()
+  useEffect(() => {
+    if (focusCoord) map.flyTo(focusCoord, 15, { duration: 0.6 })
+  }, [focusCoord, map])
+
+  useMapEvents({
+    click(e) {
+      onPick(e.latlng.lat, e.latlng.lng)
+    },
+  })
+  return null
+}
+
+function PlaceAutocompleteInput({
+  label,
+  placeholder,
+  value,
+  onSelect,
+  extraButton,
+}: {
+  label: string
+  placeholder: string
+  value: PlacePoint | null
+  onSelect: (place: PlacePoint | null) => void
+  extraButton?: ReactNode
+}) {
+  const [text, setText] = useState(value?.name || '')
+  const [suggestions, setSuggestions] = useState<PlacePoint[]>([])
+  const [searching, setSearching] = useState(false)
+  const [showDropdown, setShowDropdown] = useState(false)
+
+  useEffect(() => {
+    setText(value?.name || '')
+  }, [value])
+
+  useEffect(() => {
+    const q = text.trim()
+    if (q.length < 3 || value?.name === q) {
+      setSuggestions([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      setSearching(true)
+      try {
+        // Photon API (OpenStreetMap) dengan bias koordinat wilayah Jabodetabek/Indonesia
+        const res = await fetch(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=-6.35&lon=106.84&limit=5`
+        )
+        const data = await res.json()
+        const items: PlacePoint[] = (data.features || []).map((f: any) => {
+          const p = f.properties || {}
+          const labelParts = [p.name, p.street, p.district || p.city, p.state].filter(Boolean)
+          return {
+            name: labelParts.join(', ') || q,
+            lat: f.geometry.coordinates[1],
+            lon: f.geometry.coordinates[0],
+          }
+        })
+        setSuggestions(items)
+        setShowDropdown(true)
+      } catch {
+        setSuggestions([])
+      } finally {
+        setSearching(false)
+      }
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [text, value])
+
+  return (
+    <div className="relative">
+      <div className="flex items-center justify-between">
+        <label className="font-semibold text-slate-700">{label}</label>
+        {extraButton}
+      </div>
+      <input
+        type="text"
+        required
+        placeholder={placeholder}
+        value={text}
+        onFocus={() => suggestions.length > 0 && setShowDropdown(true)}
+        onChange={(e) => {
+          setText(e.target.value)
+          if (value) onSelect(null)
+        }}
+        className="mt-1 block h-9 w-full rounded-lg border border-slate-200 px-3 text-xs font-normal focus:border-blue-500 focus:outline-none"
+      />
+      {searching && (
+        <span className="absolute right-3 top-[31px] text-[10px] text-slate-400">Mencari...</span>
+      )}
+      {value && (
+        <p className="mt-0.5 text-[10px] text-emerald-600">
+          ✓ Titik terkunci ({value.lat.toFixed(5)}, {value.lon.toFixed(5)})
+        </p>
+      )}
+      {showDropdown && suggestions.length > 0 && (
+        <ul className="absolute z-[1000] mt-1 max-h-44 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+          {suggestions.map((item, idx) => (
+            <li key={idx}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(item)
+                  setText(item.name)
+                  setShowDropdown(false)
+                }}
+                className="flex w-full items-start gap-2 px-3 py-2 text-left text-[11px] text-slate-700 hover:bg-blue-50"
+              >
+                <MapPin size={13} className="mt-0.5 shrink-0 text-blue-600" />
+                <span className="line-clamp-2">{item.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+// export function TripsPage(){const [status,setStatus]=useState('');const [q,setQ]=useState('');const data=useTrips(status as TripStatus||undefined);const rows=(data.data||[]).filter(x=>(x.trip_id+x.device_id).toLowerCase().includes(q.toLowerCase()));const p=usePage(rows);return <><PageHeader title="Perjalanan" description="Kelola rencana dan status perjalanan armada."/><DataCard loading={data.isLoading} error={data.isError} empty={!rows.length} retry={()=>data.refetch()}><FilterBar search={q} setSearch={setQ} placeholder="Cari Trip ID atau kendaraan..."><SelectFilter value={status} onChange={setStatus}><option value="">Semua Status</option><option value="planned">Direncanakan</option><option value="active">Aktif</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></SelectFilter></FilterBar><div className="table-wrap"><table className="data-table"><thead><tr><th>Trip ID</th><th>Perangkat</th><th>Status</th><th>Rencana Mulai</th><th>Mulai</th><th>Selesai</th><th>Toleransi Rute</th></tr></thead><tbody>{p.items.map(t=><tr key={t.trip_id}><td className="font-semibold text-blue-700">{t.trip_id}</td><td>{t.device_id}</td><td><Status value={t.status}/></td><td>{formatDateTime(t.planned_start)}</td><td>{formatDateTime(t.started_at)}</td><td>{formatDateTime(t.ended_at)}</td><td>{t.route_tolerance_m} m</td></tr>)}</tbody></table></div><Pagination {...p}/></DataCard></>}
+export function TripsPage() {
+  const [status, setStatus] = useState('')
+  const [q, setQ] = useState('')
+  const [openModal, setOpenModal] = useState(false)
+  const [deviceId, setDeviceId] = useState('')
+  const [origin, setOrigin] = useState<PlacePoint | null>(null)
+  const [destination, setDestination] = useState<PlacePoint | null>(null)
+  const [pickMode, setPickMode] = useState<'origin' | 'destination'>('origin')
+  const [focusCoord, setFocusCoord] = useState<[number, number] | null>(null)
+  const [tolerance, setTolerance] = useState(100)
+  const [submitting, setSubmitting] = useState(false)
+  const [locating, setLocating] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  const qc = useQueryClient()
+  const devices = useDevices()
+  const data = useTrips((status as TripStatus) || undefined)
+  const rows = (data.data || []).filter((x) => (x.trip_id + x.device_id).toLowerCase().includes(q.toLowerCase()))
+  const p = usePage(rows)
+
+  // Ambil lokasi GPS user saat ini (dari browser/HP) dan ubah jadi nama alamat (Reverse Geocoding)
+  function handleUseMyLocation() {
+    if (!navigator.geolocation) {
+      return setFormError('Browser tidak mendukung akses lokasi GPS.')
+    }
+    setLocating(true)
+    setFormError('')
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude
+        const lon = pos.coords.longitude
+        let placeName = `Lokasi Saya (${lat.toFixed(5)}, ${lon.toFixed(5)})`
+        try {
+          const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`)
+          const geo = await res.json()
+          const props = geo.features?.[0]?.properties
+          if (props) {
+            placeName = [props.name, props.street, props.district || props.city].filter(Boolean).join(', ') || placeName
+          }
+        } catch {}
+        setOrigin({ name: placeName, lat, lon })
+        setFocusCoord([lat, lon])
+        setPickMode('destination')
+        setLocating(false)
+      },
+      () => {
+        setLocating(false)
+        setFormError('Izin lokasi ditolak browser. Aktifkan izin lokasi atau pilih lewat pencarian/peta.')
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
+
+  // Saat operator klik langsung di peta mini
+  async function handleMapClick(lat: number, lon: number) {
+    let placeName = `Titik Peta (${lat.toFixed(5)}, ${lon.toFixed(5)})`
+    try {
+      const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`)
+      const geo = await res.json()
+      const props = geo.features?.[0]?.properties
+      if (props) {
+        placeName = [props.name, props.street, props.district || props.city].filter(Boolean).join(', ') || placeName
+      }
+    } catch {}
+
+    if (pickMode === 'origin') {
+      setOrigin({ name: placeName, lat, lon })
+      setPickMode('destination')
+    } else {
+      setDestination({ name: placeName, lat, lon })
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setFormError('')
+    const targetDevice = deviceId || devices.data?.[0]?.device_id || ''
+    if (!targetDevice) return setFormError('Pilih kendaraan / Device ID terlebih dahulu.')
+    if (!origin) return setFormError('Pilih Lokasi Asal dari rekomendasi atau klik di peta.')
+    if (!destination) return setFormError('Pilih Lokasi Tujuan dari rekomendasi atau klik di peta.')
+
+    setSubmitting(true)
+    try {
+      await tripService.create({
+        device_id: targetDevice,
+        origin,
+        destination,
+        route_tolerance_m: tolerance,
+        activate_now: true,
+      })
+      await qc.invalidateQueries({ queryKey: ['trips'] })
+      setOpenModal(false)
+      setOrigin(null)
+      setDestination(null)
+    } catch (err: any) {
+      setFormError(err?.message || 'Gagal membuat perjalanan. Pastikan perangkat tidak memiliki trip aktif lain.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Perjalanan"
+        description="Kelola rencana dan status perjalanan armada."
+        action={
+          <button
+            onClick={() => {
+              setDeviceId(devices.data?.[0]?.device_id || '')
+              setOrigin(null)
+              setDestination(null)
+              setPickMode('origin')
+              setFormError('')
+              setOpenModal(true)
+            }}
+            className="rounded-lg bg-[#1767c8] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1355a6]"
+          >
+            + Perjalanan Baru
+          </button>
+        }
+      />
+
+      <DataCard loading={data.isLoading} error={data.isError} empty={!rows.length} retry={() => data.refetch()}>
+        <FilterBar search={q} setSearch={setQ} placeholder="Cari Trip ID atau kendaraan...">
+          <SelectFilter value={status} onChange={setStatus}>
+            <option value="">Semua Status</option>
+            <option value="planned">Direncanakan</option>
+            <option value="active">Aktif</option>
+            <option value="completed">Selesai</option>
+            <option value="cancelled">Dibatalkan</option>
+          </SelectFilter>
+        </FilterBar>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Trip ID</th>
+                <th>Perangkat</th>
+                <th>Status</th>
+                <th>Rencana Mulai</th>
+                <th>Mulai</th>
+                <th>Selesai</th>
+                <th>Toleransi Rute</th>
+              </tr>
+            </thead>
+            <tbody>
+              {p.items.map((t) => (
+                <tr key={t.trip_id}>
+                  <td className="font-semibold text-blue-700">{t.trip_id}</td>
+                  <td>{t.device_id}</td>
+                  <td>
+                    <Status value={t.status} />
+                  </td>
+                  <td>{formatDateTime(t.planned_start)}</td>
+                  <td>{formatDateTime(t.started_at)}</td>
+                  <td>{formatDateTime(t.ended_at)}</td>
+                  <td>{t.route_tolerance_m} m</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination {...p} />
+      </DataCard>
+
+      {openModal && (
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Buat Perjalanan Armada Baru</h3>
+                <p className="text-[11px] text-slate-400">
+                  Ketik nama tempat untuk memilih rekomendasi, gunakan lokasi saat ini, atau klik langsung di peta
+                </p>
+              </div>
+              <button onClick={() => setOpenModal(false)} className="text-slate-400 hover:text-slate-600">
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="grid gap-4 p-5 text-xs md:grid-cols-2">
+              <div className="space-y-3">
+                {formError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-600">
+                    {formError}
+                  </div>
+                )}
+
+                <label className="block font-semibold text-slate-700">
+                  Kendaraan / ID Perangkat IoT
+                  <select
+                    value={deviceId}
+                    onChange={(e) => setDeviceId(e.target.value)}
+                    className="mt-1 block h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-normal"
+                    required
+                  >
+                    {(devices.data || []).map((d) => (
+                      <option key={d.device_id} value={d.device_id}>
+                        {d.device_id} — {d.name} ({d.status})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <PlaceAutocompleteInput
+                  label="Lokasi Asal (Titik Awal)"
+                  placeholder="Ketik nama tempat (min. 3 huruf)..."
+                  value={origin}
+                  onSelect={(val) => {
+                    setOrigin(val)
+                    if (val) {
+                      setFocusCoord([val.lat, val.lon])
+                      setPickMode('destination')
+                    }
+                  }}
+                  extraButton={
+                    <button
+                      type="button"
+                      onClick={handleUseMyLocation}
+                      disabled={locating}
+                      className="flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      <Crosshair size={11} />
+                      {locating ? 'Mendeteksi...' : 'Lokasi Saya Saat Ini'}
+                    </button>
+                  }
+                />
+
+                <PlaceAutocompleteInput
+                  label="Lokasi Tujuan (Target)"
+                  placeholder="Ketik tujuan (misal: AEON Sentul)..."
+                  value={destination}
+                  onSelect={(val) => {
+                    setDestination(val)
+                    if (val) setFocusCoord([val.lat, val.lon])
+                  }}
+                />
+
+                <label className="block font-semibold text-slate-700">
+                  Toleransi Deviasi Rute (meter)
+                  <input
+                    type="number"
+                    min={20}
+                    max={2000}
+                    value={tolerance}
+                    onChange={(e) => setTolerance(Number(e.target.value))}
+                    className="mt-1 block h-9 w-full rounded-lg border border-slate-200 px-3 font-normal"
+                  />
+                </label>
+              </div>
+
+              {/* Sisi Kanan: Peta Interaktif Mini untuk Pilih Pin Langsung */}
+              <div className="flex flex-col">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="font-semibold text-slate-700">Pilih via Peta</span>
+                  <div className="flex gap-1 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setPickMode('origin')}
+                      className={`rounded px-2 py-0.5 font-semibold ${
+                        pickMode === 'origin' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      Set Asal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPickMode('destination')}
+                      className={`rounded px-2 py-0.5 font-semibold ${
+                        pickMode === 'destination' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      Set Tujuan
+                    </button>
+                  </div>
+                </div>
+
+                <div className="relative h-[230px] overflow-hidden rounded-xl border border-slate-200">
+                  <MapContainer center={[-6.35, 106.84]} zoom={11} className="h-full w-full">
+                    <TileLayer
+                      attribution="&copy; OpenStreetMap"
+                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    />
+                    <MapInteraction pickMode={pickMode} focusCoord={focusCoord} onPick={handleMapClick} />
+                    {origin && <Marker position={[origin.lat, origin.lon]} icon={pinOriginIcon} />}
+                    {destination && <Marker position={[destination.lat, destination.lon]} icon={pinDestIcon} />}
+                    {origin && destination && (
+                      <Polyline
+                        positions={[
+                          [origin.lat, origin.lon],
+                          [destination.lat, destination.lon],
+                        ]}
+                        pathOptions={{ color: '#1767c8', dashArray: '6 6', weight: 3 }}
+                      />
+                    )}
+                  </MapContainer>
+                  <div className="pointer-events-none absolute bottom-2 left-2 z-[500] rounded bg-white/90 px-2 py-1 text-[10px] text-slate-600 shadow">
+                    <Navigation size={10} className="mr-1 inline text-blue-600" />
+                    Klik peta untuk menaruh pin <b>{pickMode === 'origin' ? 'Asal (Hijau)' : 'Tujuan (Merah)'}</b>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3 md:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => setOpenModal(false)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-lg bg-[#1767c8] px-4 py-2 font-bold text-white hover:bg-[#1355a6] disabled:opacity-50"
+                >
+                  {submitting ? 'Membuat Rute...' : 'Mulai Perjalanan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

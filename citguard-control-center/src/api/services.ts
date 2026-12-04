@@ -18,10 +18,15 @@ export const deviceService = {
 export const tripService = {
   list: (status?: TripStatus) => get<Trip[]>('/trips', status ? { status } : undefined),
   detail: (id: string) => get<Trip>(`/trips/${encodeURIComponent(id)}`),
-  telemetry: (id: string) => get<Telemetry[]>(`/trips/${encodeURIComponent(id)}/telemetry`),
-  events: (id: string) => get<DeviceEvent[]>(`/trips/${encodeURIComponent(id)}/events`),
-  report: (id: string) => get<TripReport>(`/trips/${encodeURIComponent(id)}/report`),
-  updateStatus: async (id: string, status: Exclude<TripStatus, 'planned'>) => (await api.patch<Trip>(`/trips/${encodeURIComponent(id)}/status`, { status })).data,
+  telemetry: (id: string) => get<Telemetry[]>(`/trips/${encodeURIComponent(id)}/telemetry`), events: (id: string) => get<DeviceEvent[]>(`/trips/${encodeURIComponent(id)}/events`),
+  report: (id: string) => get<TripReport>(`/trips/${encodeURIComponent(id)}/report`), updateStatus: async (id: string, status: Exclude<TripStatus, 'planned'>) => (await api.patch<Trip>(`/trips/${encodeURIComponent(id)}/status`, { status })).data,
+  create: async (payload: {
+    device_id: string
+    origin: { name: string; lat: number; lon: number }
+    destination: { name: string; lat: number; lon: number }
+    route_tolerance_m?: number
+    activate_now?: boolean
+  }) => (await api.post<Trip>('/trips', payload)).data,
 }
 export const eventService = {
   list: (filters: { device_id?: string; trip_id?: string; type?: EventType } = {}) => get<DeviceEvent[]>('/events', filters),

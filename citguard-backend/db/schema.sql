@@ -3,9 +3,9 @@
 -- Import file ini di phpMyAdmin (tab Import) tanpa memilih database dulu.
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS citguard
+CREATE DATABASE IF NOT EXISTS citguardLocal
     CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE citguard;
+USE citguardLocal;
 
 -- ---------------------------------------------------------------------
 -- 1. DATA MASTER
