@@ -1,5 +1,10 @@
 const express = require('express');
 const cors = require('cors');
+const crypto = require('crypto');
+const fs = require('fs/promises');
+const path = require('path');
+const multer = require('multer');
+const pool = require('./db');
 const q = require('./query');
 const repo = require('./repository');
 const audit = require('./audit');
@@ -12,6 +17,30 @@ const TRIP_STATUS = ['planned', 'active', 'completed', 'cancelled'];
 const ALERT_STATUS = ['open', 'acknowledged', 'resolved'];
 const SEVERITY = ['info', 'warning', 'critical'];
 const EVENT_TYPES = ['rfid', 'door_open', 'door_close', 'panic', 'tamper', 'shock'];
+const DEVICE_UPLOAD_DIR = path.resolve(__dirname, '../uploads/devices');
+const IMAGE_TYPES = {
+  'image/jpeg': { extension: '.jpg', signature: (buffer) => buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff },
+  'image/png': { extension: '.png', signature: (buffer) => buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  'image/webp': { extension: '.webp', signature: (buffer) => buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP' },
+};
+const uploadDeviceImage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, done) => {
+    if (!IMAGE_TYPES[file.mimetype]) return done(new Error('unsupported_image_type'));
+    done(null, true);
+  },
+});
+
+function parseDeviceImage(req, res, next) {
+  uploadDeviceImage.single('image')(req, res, (error) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: 'image_too_large', max_size_mb: 5 });
+    }
+    res.status(400).json({ error: 'invalid_image', message: error.message });
+  });
+}
 
 const wrap = (fn) => (req, res) =>
   fn(req, res).catch((err) => {
@@ -23,6 +52,7 @@ function createApp(corsOrigin) {
   const app = express();
   app.use(cors({ origin: corsOrigin, credentials: true, allowedHeaders: ['Content-Type', 'Authorization'] }));
   app.use(express.json());
+  app.use('/uploads/devices', express.static(DEVICE_UPLOAD_DIR, { index: false, maxAge: '1h' }));
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() });
@@ -65,6 +95,68 @@ function createApp(corsOrigin) {
     res.json(await q.listDevices());
   }));
 
+  app.post('/api/devices', parseDeviceImage, wrap(async (req, res) => {
+    const body = req.body || {};
+    const deviceId = typeof body.device_id === 'string' ? body.device_id.trim() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const deviceType = typeof body.device_type === 'string' && body.device_type.trim()
+      ? body.device_type.trim()
+      : 'vehicle';
+    const vehiclePlate = typeof body.vehicle_plate === 'string' ? body.vehicle_plate.trim() : '';
+    const manufacturer = typeof body.manufacturer === 'string' ? body.manufacturer.trim() : '';
+    const model = typeof body.model === 'string' ? body.model.trim() : '';
+    const serialNumber = typeof body.serial_number === 'string' ? body.serial_number.trim() : '';
+    const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(deviceId)) {
+      return res.status(400).json({ error: 'invalid_device_id' });
+    }
+    if (!name || name.length > 100) return res.status(400).json({ error: 'invalid_name' });
+    if (deviceType.length > 40 || vehiclePlate.length > 20 || manufacturer.length > 100 ||
+        model.length > 100 || serialNumber.length > 80 || notes.length > 5000) {
+      return res.status(400).json({ error: 'device_field_too_long' });
+    }
+
+    let imagePath = null;
+    let storedImage = null;
+    if (req.file) {
+      const imageType = IMAGE_TYPES[req.file.mimetype];
+      if (!imageType.signature(req.file.buffer)) {
+        return res.status(400).json({ error: 'invalid_image_content' });
+      }
+      const filename = `${crypto.randomUUID()}${imageType.extension}`;
+      await fs.mkdir(DEVICE_UPLOAD_DIR, { recursive: true });
+      storedImage = path.join(DEVICE_UPLOAD_DIR, filename);
+      imagePath = `/uploads/devices/${filename}`;
+      await fs.writeFile(storedImage, req.file.buffer, { flag: 'wx' });
+    }
+
+    try {
+      await pool.query(
+        `INSERT INTO devices
+           (device_id, name, device_type, vehicle_plate, manufacturer, model,
+            serial_number, image_path, notes, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline')`,
+        [deviceId, name, deviceType, vehiclePlate || null, manufacturer || null,
+          model || null, serialNumber || null, imagePath, notes || null]
+      );
+      const [rows] = await pool.query(
+        `SELECT device_id, name, device_type, vehicle_plate, manufacturer, model,
+                serial_number, image_path, notes, status, last_seen, created_at
+           FROM devices WHERE device_id = ?`,
+        [deviceId]
+      );
+      audit.append('device', deviceId, 'create', { name, device_type: deviceType }).catch((err) => {
+        console.error('[AUDIT] Gagal mencatat perangkat:', err.message);
+      });
+      res.status(201).json(rows[0]);
+    } catch (error) {
+      if (storedImage) await fs.unlink(storedImage).catch(() => {});
+      if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'device_already_exists' });
+      throw error;
+    }
+  }));
+
   app.get('/api/devices/:deviceId/latest', wrap(async (req, res) => {
     const row = await q.latestTelemetry(req.params.deviceId);
     if (!row) return res.status(404).json({ error: 'not_found' });
@@ -88,6 +180,27 @@ function createApp(corsOrigin) {
     const trip = await q.getTrip(req.params.tripId);
     if (!trip) return res.status(404).json({ error: 'not_found' });
     res.json(trip);
+  }));
+
+  app.put('/api/trips/:tripId/route', wrap(async (req, res) => {
+    const points = req.body?.route_points;
+    if (!Array.isArray(points) || points.length < 2 || points.length > 100 ||
+        points.some((point) => !Number.isFinite(point?.lat) || point.lat < -90 || point.lat > 90 ||
+          !Number.isFinite(point?.lon) || point.lon < -180 || point.lon > 180 ||
+          (point?.place_name !== undefined && (typeof point.place_name !== 'string' || point.place_name.trim().length > 160)))) {
+      return res.status(400).json({ error: 'invalid_route_points', min_points: 2, max_points: 100 });
+    }
+    const normalizedPoints = points.map((point) => ({
+      lat: point.lat,
+      lon: point.lon,
+      place_name: typeof point.place_name === 'string' ? point.place_name.trim() || null : null,
+    }));
+    const out = await trips.updateTripRoute(req.params.tripId, normalizedPoints);
+    if (out.result === 'not_found') return res.status(404).json({ error: 'not_found' });
+    if (out.result === 'not_editable') {
+      return res.status(409).json({ error: 'trip_route_not_editable', status: out.status });
+    }
+    res.json(out.row);
   }));
 
   app.get('/api/trips/:tripId/telemetry', wrap(async (req, res) => {
@@ -176,9 +289,6 @@ function createApp(corsOrigin) {
     res.json(await audit.verify());
   }));
 
-  // Rute tidak dikenal
-  app.use((req, res) => res.status(404).json({ error: 'not_found' }));
-
   // create new trips
   app.post('/api/trips', wrap(async (req, res) => {
     const { device_id, origin, destination, route_tolerance_m, activate_now } = req.body || {};
@@ -201,6 +311,9 @@ function createApp(corsOrigin) {
     }
     res.status(201).json(out.row);
   }));
+
+  // Rute tidak dikenal harus menjadi handler terakhir.
+  app.use((req, res) => res.status(404).json({ error: 'not_found' }));
 
   return app;
 }

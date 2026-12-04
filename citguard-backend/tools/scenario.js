@@ -5,7 +5,7 @@ require('dotenv').config();
 const mqtt = require('mqtt');
 const config = require('../src/config');
 
-const DEVICE = 'CIT-001';
+const DEVICE = process.argv[3] || process.env.SIM_DEVICE_ID || 'CIT-001';
 const OFFICER_UID = 'A3F1229C';   // Budi Santoso, ditugaskan di TRK-001
 const BAG_UID = 'D1E2F301';       // KANTONG-001
 const DEPOT = [-6.2088, 106.8456];
@@ -25,6 +25,21 @@ const client = mqtt.connect(config.mqttUrl, {
   password: config.mqttPassword,
   rejectUnauthorized: true,
 });
+const pool = require('../src/db');
+let activeRoute = null;
+
+async function loadActiveRoute() {
+  const [trips] = await pool.query(
+    "SELECT trip_id FROM trips WHERE device_id = ? AND status = 'active' ORDER BY started_at DESC LIMIT 1",
+    [DEVICE]
+  );
+  if (!trips.length) return null;
+  const [points] = await pool.query(
+    'SELECT lat, lon FROM trip_route_points WHERE trip_id = ? ORDER BY point_order',
+    [trips[0].trip_id]
+  );
+  return points.length >= 2 ? { tripId: trips[0].trip_id, points } : null;
+}
 
 async function publish(type, payload) {
   const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
@@ -70,8 +85,19 @@ async function handover() {
 }
 
 const scenarios = {
-  // 1. Perjalanan normal: depot -> ATM Thamrin, serah-terima 1 kantong, lanjut jalan. Tidak ada alert.
+  // Ikuti rute tersimpan pada trip aktif; fallback ke jalur demo jika belum ada.
   async normal() {
+    if (activeRoute) {
+      console.log(`[SIM] Mengikuti rute ${activeRoute.tripId} untuk ${DEVICE} (${activeRoute.points.length} titik)`);
+      await telemetry(activeRoute.points[0].lat, activeRoute.points[0].lon, 0);
+      for (let i = 1; i < activeRoute.points.length; i++) {
+        const from = activeRoute.points[i - 1];
+        const to = activeRoute.points[i];
+        await drive([from.lat, from.lon], [to.lat, to.lon], 3);
+      }
+      await telemetry(activeRoute.points.at(-1).lat, activeRoute.points.at(-1).lon, 0);
+      return;
+    }
     await telemetry(...DEPOT, 0);
     await sleep(1000);
     await drive(DEPOT, MID, 4);
@@ -160,7 +186,16 @@ if (!scenarios[name]) {
   process.exit(1);
 }
 
+let scenarioStarted = false;
 client.on('connect', async () => {
+  if (scenarioStarted) return;
+  scenarioStarted = true;
+  try {
+    activeRoute = await loadActiveRoute();
+  } catch (err) {
+    console.error('Gagal membaca rute trip aktif:', err.message);
+    process.exit(1);
+  }
   console.log(`[SIM] Skenario "${name}" dimulai`);
   await publish('status', 'online');
   await scenarios[name]();

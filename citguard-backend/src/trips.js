@@ -94,8 +94,8 @@ async function createTrip({ device_id, origin, destination, route_tolerance_m = 
 
     // 5. Simpan titik jalur awal (Asal -> Tujuan) agar OSRM di FleetMap langsung menggambar rute jalan raya
     await conn.query(
-      'INSERT INTO trip_route_points (trip_id, point_order, lat, lon) VALUES (?, 1, ?, ?), (?, 2, ?, ?)',
-      [tripId, origin.lat, origin.lon, tripId, destination.lat, destination.lon]
+      'INSERT INTO trip_route_points (trip_id, point_order, place_name, lat, lon) VALUES (?, 1, ?, ?, ?), (?, 2, ?, ?, ?)',
+      [tripId, origin.name, origin.lat, origin.lon, tripId, destination.name, destination.lat, destination.lon]
     );
 
     await conn.commit();
@@ -113,4 +113,45 @@ async function createTrip({ device_id, origin, destination, route_tolerance_m = 
   }
 }
 
-module.exports = { changeTripStatus, createTrip };
+async function updateTripRoute(tripId, routePoints) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [trips] = await conn.query(
+      'SELECT trip_id, device_id, status FROM trips WHERE trip_id = ? FOR UPDATE',
+      [tripId]
+    );
+    if (trips.length === 0) {
+      await conn.rollback();
+      return { result: 'not_found' };
+    }
+    const trip = trips[0];
+    if (!['planned', 'active'].includes(trip.status)) {
+      await conn.rollback();
+      return { result: 'not_editable', status: trip.status };
+    }
+
+    await conn.query('DELETE FROM trip_route_points WHERE trip_id = ?', [tripId]);
+    const placeholders = routePoints.map(() => '(?, ?, ?, ?, ?)').join(', ');
+    const values = routePoints.flatMap((point, index) => [tripId, index + 1, point.place_name || null, point.lat, point.lon]);
+    await conn.query(
+      `INSERT INTO trip_route_points (trip_id, point_order, place_name, lat, lon) VALUES ${placeholders}`,
+      values
+    );
+    await conn.commit();
+
+    engine.resetDeviation(trip.device_id, tripId);
+    audit.append('trip', tripId, 'route_update', { point_count: routePoints.length }).catch((err) => {
+      console.error('[AUDIT] Gagal mencatat perubahan rute:', err.message);
+    });
+    emit('trip_route', { trip_id: tripId });
+    return { result: 'ok', row: { trip_id: tripId, device_id: trip.device_id, status: trip.status, route_points: routePoints.map((point, index) => ({ ...point, point_order: index + 1 })) } };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+module.exports = { changeTripStatus, createTrip, updateTripRoute };

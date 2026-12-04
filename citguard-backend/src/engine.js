@@ -8,6 +8,10 @@ const DEPART_MARGIN_M = 10;
 
 const deviationState = new Map();
 
+function resetDeviation(deviceId, tripId) {
+  deviationState.delete(`${deviceId}:${tripId}`);
+}
+
 async function raise(alert) {
   const row = await repo.insertAlert(alert);
   await audit.append('alert', row.id, 'create', {
@@ -226,4 +230,4 @@ async function onEvent(d, tripId, eventId) {
   }
 }
 
-module.exports = { deviceSeen, markOffline, startWatchdog, onTelemetry, onEvent, closeOpenStop };
+module.exports = { deviceSeen, markOffline, startWatchdog, onTelemetry, onEvent, closeOpenStop, resetDeviation };

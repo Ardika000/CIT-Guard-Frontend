@@ -42,7 +42,9 @@ function mapEvent(r) {
 
 async function listDevices() {
   const [rows] = await pool.query(
-    'SELECT device_id, name, vehicle_plate, status, last_seen FROM devices ORDER BY device_id'
+    `SELECT device_id, name, device_type, vehicle_plate, manufacturer, model,
+            serial_number, image_path, notes, status, last_seen, created_at
+       FROM devices ORDER BY device_id`
   );
   return rows;
 }
@@ -89,7 +91,7 @@ async function getTrip(tripId) {
     [tripId]
   );
   const [route] = await pool.query(
-    'SELECT point_order, lat, lon FROM trip_route_points WHERE trip_id = ? ORDER BY point_order',
+    'SELECT point_order, place_name, lat, lon FROM trip_route_points WHERE trip_id = ? ORDER BY point_order',
     [tripId]
   );
 

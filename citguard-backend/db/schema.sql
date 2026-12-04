@@ -15,7 +15,13 @@ USE citguardLocal;
 CREATE TABLE devices (
     device_id      VARCHAR(32)  NOT NULL PRIMARY KEY,      -- contoh: 'CIT-001'
     name           VARCHAR(100) NOT NULL,
+    device_type    VARCHAR(40)  NOT NULL DEFAULT 'vehicle',
     vehicle_plate  VARCHAR(20),
+    manufacturer   VARCHAR(100),
+    model          VARCHAR(100),
+    serial_number  VARCHAR(80),
+    image_path     VARCHAR(255),
+    notes          TEXT,
     status         ENUM('online', 'offline') NOT NULL DEFAULT 'offline',
     last_seen      DATETIME(3),
     created_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
@@ -117,6 +123,7 @@ CREATE TABLE trip_stops (
 CREATE TABLE trip_route_points (
     trip_id      VARCHAR(32) NOT NULL,
     point_order  INT         NOT NULL,
+    place_name   VARCHAR(160),
     lat          DOUBLE      NOT NULL,
     lon          DOUBLE      NOT NULL,
     PRIMARY KEY (trip_id, point_order),
