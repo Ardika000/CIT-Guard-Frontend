@@ -35,6 +35,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     })
     socket.on('alert_update', (data: Alert) => client.setQueriesData<Alert[]>({ queryKey: keys.alerts }, old => old?.map(a => a.id === data.id ? data : a)))
     socket.on('trip_status', (data: Trip) => { client.setQueriesData<Trip[]>({ queryKey: keys.trips }, old => old?.map(t => t.trip_id === data.trip_id ? data : t)); client.invalidateQueries({ queryKey: keys.trip(data.trip_id) }) })
+    socket.on('trip_route', (data: SocketEventMap['trip_route']) => client.invalidateQueries({ queryKey: keys.trip(data.trip_id) }))
     socket.on('trip_stop', (data: SocketEventMap['trip_stop']) => client.invalidateQueries({ queryKey: keys.trip(data.trip_id) }))
     return () => { socket.removeAllListeners(); socket.disconnect() }
   }, [auth.token, client, dismiss])

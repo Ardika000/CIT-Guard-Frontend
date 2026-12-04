@@ -44,6 +44,8 @@ mysql -u root -p citguard < db/migrations/001_auth.sql
 
 Migration memakai `CREATE TABLE IF NOT EXISTS` sehingga aman dijalankan sekali pada database yang sudah ada.
 
+Untuk database yang sudah ada, tambahkan kolom metadata perangkat sebelum menjalankan backend dengan mengimpor `citguard-backend/db/migrations/002_device_metadata.sql` ke database aplikasi yang aktif. Database baru yang dibuat dari `db/schema.sql` sudah menyertakan kolom tersebut.
+
 ## Membuat admin pertama
 
 Password tidak dimasukkan ke argument command agar tidak tersimpan pada shell history sebagai argument proses.
@@ -51,7 +53,15 @@ Password tidak dimasukkan ke argument command agar tidak tersimpan pada shell hi
 ```bash
 cd citguard-backend
 CITGUARD_INITIAL_PASSWORD='gunakan-password-minimal-12-karakter' \
-  npm run create-user -- operator "Operator Utama" admin
+  npm run create-user -- admin "Administrator" admin
+```
+
+PowerShell (Windows), jalankan dari root workspace:
+
+```powershell
+$env:CITGUARD_INITIAL_PASSWORD = "password-baru-minimal-12-karakter"
+npm --prefix .\citguard-backend run create-user -- admin "Administrator" admin
+Remove-Item Env:CITGUARD_INITIAL_PASSWORD
 ```
 
 Untuk membuat user operator biasa:
@@ -61,7 +71,7 @@ CITGUARD_INITIAL_PASSWORD='gunakan-password-minimal-12-karakter' \
   npm run create-user -- operator2 "Operator Shift 2" operator
 ```
 
-Menjalankan command dengan username yang sama akan mereset password, nama, role, dan mengaktifkan kembali user tersebut.
+Menjalankan command dengan username yang sama akan mereset password, nama, role, dan mengaktifkan kembali user tersebut. Password disimpan sebagai hash di tabel `users`; jangan menaruh password di `seed.sql` atau source code.
 
 ## Environment backend
 

@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { Alert, AlertStatus, AuditLog, AuditVerification, AuthSession, AuthUser, Device, DeviceEvent, DeviceStatusLog, EventType, Health, Severity, Telemetry, Trip, TripReport, TripStatus } from '../types'
+import type { Alert, AlertStatus, AuditLog, AuditVerification, AuthSession, AuthUser, Device, DeviceEvent, DeviceStatusLog, EventType, Health, RoutePoint, Severity, Telemetry, Trip, TripReport, TripStatus } from '../types'
 
 const get = async <T>(url: string, params?: Record<string, unknown>) => (await api.get<T>(url, { params })).data
 
@@ -12,6 +12,7 @@ export const authService = {
 }
 export const deviceService = {
   list: () => get<Device[]>('/devices'),
+  create: async (payload: FormData) => (await api.post<Device>('/devices', payload)).data,
   latest: (id: string) => get<Telemetry>(`/devices/${encodeURIComponent(id)}/latest`),
   statusLog: (id: string) => get<DeviceStatusLog[]>(`/devices/${encodeURIComponent(id)}/status-log`),
 }
@@ -20,6 +21,7 @@ export const tripService = {
   detail: (id: string) => get<Trip>(`/trips/${encodeURIComponent(id)}`),
   telemetry: (id: string) => get<Telemetry[]>(`/trips/${encodeURIComponent(id)}/telemetry`), events: (id: string) => get<DeviceEvent[]>(`/trips/${encodeURIComponent(id)}/events`),
   report: (id: string) => get<TripReport>(`/trips/${encodeURIComponent(id)}/report`), updateStatus: async (id: string, status: Exclude<TripStatus, 'planned'>) => (await api.patch<Trip>(`/trips/${encodeURIComponent(id)}/status`, { status })).data,
+  updateRoute: async (id: string, route_points: Array<Pick<RoutePoint, 'lat' | 'lon'> & { place_name?: string | null }>) => (await api.put<{ trip_id: string; device_id: string; status: TripStatus; route_points: RoutePoint[] }>(`/trips/${encodeURIComponent(id)}/route`, { route_points })).data,
   create: async (payload: {
     device_id: string
     origin: { name: string; lat: number; lon: number }

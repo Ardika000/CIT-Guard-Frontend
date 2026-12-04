@@ -21,11 +21,19 @@ mysql -u root -p < citguard-backend/db/schema.sql
 mysql -u root -p citguard < citguard-backend/db/seed.sql
 ```
 
-Jika database CIT Guard sudah ada, jangan import ulang schema. Jalankan migration autentikasi saja:
+Jika database CIT Guard sudah ada, jangan import ulang schema. Jalankan migration yang belum diterapkan pada database yang sama dengan nilai `DB_NAME` di `.env` backend. Migration metadata perangkat:
 
 ```bash
-mysql -u root -p citguard < citguard-backend/db/migrations/001_auth.sql
+mysql -u root -p citguardlocal < citguard-backend/db/migrations/002_device_metadata.sql
 ```
+
+Ganti `citguardlocal` jika nama database pada `DB_NAME` berbeda. Untuk nama tempat pada waypoint, jalankan migration berikut satu kali hanya jika kolom `trip_route_points.place_name` belum ada:
+
+```bash
+mysql -u root -p citguardlocal < citguard-backend/db/migrations/003_route_point_names.sql
+```
+
+Migration autentikasi `001_auth.sql` hanya diperlukan bila tabel autentikasi belum tersedia.
 
 ## 2. Konfigurasi backend
 
@@ -72,7 +80,7 @@ Buat admin pertama:
 
 ```bash
 CITGUARD_INITIAL_PASSWORD='password-kuat-minimal-12-karakter' \
-  npm run create-user -- operator "Operator Utama" admin
+  npm run create-user -- admin "Administrator" admin
 ```
 
 Jalankan backend:
@@ -105,10 +113,10 @@ Buka `http://localhost:5173`, lalu login memakai user yang dibuat pada langkah s
 
 ## 4. Mengirim data simulasi
 
-Pastikan broker MQTT dan backend aktif. Dari folder backend:
+Pastikan broker MQTT dan backend aktif. Dari folder backend, skenario `normal` akan mengikuti titik rute trip aktif untuk perangkat yang dipilih. Device ID bersifat opsional dan default-nya `CIT-001`:
 
 ```bash
-node tools/scenario.js normal
+node tools/scenario.js normal CIT-001
 ```
 
 Skenario lain:

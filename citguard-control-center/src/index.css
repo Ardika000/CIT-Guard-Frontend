@@ -13,14 +13,21 @@ button { cursor: pointer; }
 .link-btn { border: 0; background: transparent; color: #1766be; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .soft-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #dfe7f2; border-radius: 10px; background: white; color: #46566e; padding: 0 11px; box-shadow: 0 1px 3px rgba(16, 36, 66, .04); }
 .soft-button:hover { border-color: #b9c9df; background: #f8fafc; }
+.table-action { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 7px; padding: 0 11px; color: white; font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; box-shadow: 0 1px 2px rgba(16,36,66,.12); transition: background-color .15s, box-shadow .15s; }
+.table-action:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.table-action:disabled { cursor: not-allowed; opacity: .55; }
+.table-action.blue { background: #1767c8; }.table-action.blue:hover:not(:disabled) { background: #1355a6; }
+.table-action.green { background: #16834a; }.table-action.green:hover:not(:disabled) { background: #116b3b; }
+.table-action.amber { background: #b7791f; }.table-action.amber:hover:not(:disabled) { background: #975f16; }
+.table-action.red { background: #cf3344; }.table-action.red:hover:not(:disabled) { background: #ad2635; }
 .status-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.08); }
 .status-dot.offline { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.08); }
 .status-dot.warning { background: #f59e0b; }
 .badge { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 999px; padding: 4px 9px; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .badge.green { color: #128342; background: #dff7e8; }.badge.red { color: #d32e3d; background: #ffe4e7; }.badge.amber { color: #ae6c02; background: #fff2cf; }.badge.blue { color: #1766be; background: #e5f1ff; }.badge.gray { color: #5f6f85; background: #eef2f6; }
-.data-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
-.data-table th { text-align: left; padding: 9px 10px; color: #53637a; font-weight: 650; background: #f1f5fa; white-space: nowrap; }
-.data-table td { padding: 10px; color: #26374e; border-bottom: 1px solid #edf1f6; vertical-align: middle; }
+.data-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 10.5px; }
+.data-table th { overflow-wrap: anywhere; text-align: left; vertical-align: bottom; padding: 9px 10px; color: #53637a; font-weight: 650; background: #f1f5fa; white-space: normal; }
+.data-table td { overflow-wrap: anywhere; padding: 10px; color: #26374e; border-bottom: 1px solid #edf1f6; vertical-align: middle; }
 .data-table tbody tr:hover { background: #f8fafd; }
 .data-table tbody tr:last-child td { border-bottom: 0; }
 .table-wrap { width: 100%; overflow-x: auto; }
@@ -39,7 +46,7 @@ button { cursor: pointer; }
 .sidebar-scroll::-webkit-scrollbar { width: 0; }
 @media (max-width: 1279px) { .dashboard-middle, .dashboard-insights { grid-template-columns: minmax(0, 1fr) 330px !important; } }
 @media (max-width: 1023px) { .dashboard-middle, .dashboard-insights, .dashboard-bottom { grid-template-columns: 1fr !important; } }
-@media (max-width: 767px) { .hide-mobile { display: none !important; } .map-shell { height: 420px !important; } .page-pad { padding: 14px !important; } }
+@media (max-width: 767px) { .hide-mobile { display: none !important; } .map-shell { height: 420px !important; } .page-pad { padding: 14px !important; } .data-table { min-width: 680px; } }
 
 /* CIT Guard dashboard asset alignment */
 .vehicle-label { z-index: 2; left: 32px; top: -13px; min-width: 88px; padding: 5px 7px; font-size: 10px; }
