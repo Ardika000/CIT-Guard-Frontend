@@ -179,6 +179,29 @@ function createApp(corsOrigin) {
   // Rute tidak dikenal
   app.use((req, res) => res.status(404).json({ error: 'not_found' }));
 
+  // create new trips
+  app.post('/api/trips', wrap(async (req, res) => {
+    const { device_id, origin, destination, route_tolerance_m, activate_now } = req.body || {};
+    if (!device_id || !origin?.name || !Number.isFinite(origin?.lat) || !Number.isFinite(origin?.lon) ||
+        !destination?.name || !Number.isFinite(destination?.lat) || !Number.isFinite(destination?.lon)) {
+      return res.status(400).json({ error: 'invalid_trip_payload' });
+    }
+
+    const out = await trips.createTrip({
+      device_id: String(device_id).trim(),
+      origin,
+      destination,
+      route_tolerance_m: Number(route_tolerance_m) || 100,
+      activate_now: activate_now !== false,
+    });
+
+    if (out.result === 'device_not_found') return res.status(404).json({ error: 'device_not_found' });
+    if (out.result === 'conflict') {
+      return res.status(409).json({ error: 'device_has_active_trip', active_trip: out.active_trip });
+    }
+    res.status(201).json(out.row);
+  }));
+
   return app;
 }
 

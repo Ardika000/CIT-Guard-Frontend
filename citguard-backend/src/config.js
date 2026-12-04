@@ -4,6 +4,8 @@ const num = (name, fallback) => Number(process.env[name] || fallback);
 
 module.exports = {
   mqttUrl: process.env.MQTT_URL || 'mqtt://localhost:1883',
+  mqttUsername: process.env.MQTT_USERNAME || undefined,
+  mqttPassword: process.env.MQTT_PASSWORD || undefined,
   mqttTopic: process.env.MQTT_TOPIC || 'citguard/#',
   port: num('PORT', 3001),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
